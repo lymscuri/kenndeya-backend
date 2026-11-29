@@ -145,7 +145,7 @@ class EmergencyApiTests(_ClassifyMixin, SimpleTestCase):
         none_ = self.client.get(self.META, {'lang': 'fr'})
         gn = self.client.get(self.META, {'lang': 'fr', 'country': 'GN'})
         et = self.client.get(self.META, {'lang': 'fr', 'country': 'ET'})
-        self.assertEqual(none_['ETag'], gn['ETag'])             # même contenu numéro → même ETag
+        self.assertNotEqual(none_['ETag'], gn['ETag'])          # country_resolved diffère → ETag différent
         self.assertNotEqual(gn['ETag'], et['ETag'])
         again = self.client.get(self.META, {'lang': 'fr', 'country': 'ET'}, HTTP_IF_NONE_MATCH=gn['ETag'])
         self.assertEqual(again.status_code, 200)                # l'ETag GN ne vaut pas pour ET

@@ -222,7 +222,8 @@ def protocol_detail(request, protocol_id: str):
         return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
     emergency = get_emergency(resolve_country(request), lang)
     payload = _public_payload(protocol.localized(lang), protocol, emergency)
-    etag = _etag(protocol.id, protocol.version, lang, emergency['country'], emergency['emergency_number'])
+    etag = _etag(protocol.id, protocol.version, lang, emergency['country'], emergency['emergency_number'],
+                 emergency['country_resolved'])
     return _cached(Response({'success': True, 'message': 'Protocole.', 'data': payload}), etag, request)
 
 
@@ -245,7 +246,7 @@ def meta(request):
         'country': emergency['country'],
         'country_resolved': emergency['country_resolved'],
     }
-    etag = _etag('meta', lang, emergency['country'], emergency['emergency_number'],
+    etag = _etag('meta', lang, emergency['country'], emergency['emergency_number'], emergency['country_resolved'],
                  *(f'{p.id}:{p.version}' for p in (protocols[k] for k in sorted(protocols))))
     return _cached(Response({'success': True, 'message': 'Méta.' if lang == 'fr' else 'Meta.', 'data': data}),
                    etag, request)
