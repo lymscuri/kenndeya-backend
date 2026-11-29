@@ -45,6 +45,12 @@ ELEMENTS = [
 ]
 
 
+# Les tests simulent l'expiration du cache en mockant time.time : cela exige un cache en mémoire
+# (sous staging/production le cache est Redis, dont la TTL est réelle et insensible au mock).
+LOCMEM = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+
+
+@override_settings(CACHES=LOCMEM)
 class PlacesApiTests(TestCase):
 
     def setUp(self):
@@ -361,6 +367,7 @@ from . import warm
 from .places import PlacesResult
 
 
+@override_settings(CACHES=LOCMEM)
 class WarmTests(TestCase):
 
     POINTS = ['Conakry:9.537:-13.678', 'Labé:11.318:-12.283', 'Addis-Abeba:9.03:38.74']

@@ -9,7 +9,10 @@ Règles absolues :
 - Le payload public ne contient pas review_notes ; validated_by est réduit à
   {name, qualification, date}.
 - AllowAny, aucune base de données, aucun appel à un modèle de langage.
-- Cache-Control public 1 h, ETag calculé depuis (id, version, lang).
+- Cache-Control public 1 h, ETag calculé depuis (id, version, lang, pays).
+- Numéro d'urgence : référentiel par pays (emergency.py) ; paramètre `country` optionnel,
+  sans lui la réponse est celle d'avant (GN, settings.EMERGENCY_NUMBER) + emergency_contacts,
+  country, country_resolved.
 
 Classification (POST classify/ et answer/) : le modèle de langage ne fait que
 RECONNAÎTRE (un id de protocole publiable, ou une clé d'option). Aucun texte
@@ -23,7 +26,6 @@ import logging
 import re
 from typing import Any
 
-from django.conf import settings
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
@@ -33,9 +35,10 @@ from core.throttling import ScopedAnonThrottle
 
 from .classify import ClassifierUnavailable, answer_text, classify_text
 from .dialogue import CLARIFY_MAX_TURNS, PHASES, clarify_text, intent_text
+from .emergency import fill_emergency_number, get_emergency, resolve_country
 from .lang import detect_lang
 from .loader import registry
-from .schema import LANGS
+from .schema import LANGS, PAGE_PLACEHOLDER_NUMBER
 
 logger = logging.getLogger('apps.firstaid.views')
 
@@ -166,15 +169,18 @@ def _cached(response: Response, etag: str, request) -> Response:
     return response
 
 
-def _public_payload(view: dict[str, Any], protocol) -> dict[str, Any]:
-    """Vue localisée expurgée pour le public (retraits faits ici, pas dans localized())."""
-    payload = dict(view)
+def _public_payload(view: dict[str, Any], protocol, emergency: dict[str, Any]) -> dict[str, Any]:
+    """
+    Vue localisée expurgée pour le public (retraits faits ici, pas dans localized()).
+    Le placeholder {emergency_number} des textes est résolu avec le primary du pays demandé.
+    """
+    payload = fill_emergency_number(dict(view), emergency['emergency_number'], PAGE_PLACEHOLDER_NUMBER)
     payload.pop('review_notes', None)
     payload['validated_by'] = [
         {'name': v.name, 'qualification': v.qualification, 'date': v.date.isoformat()}
         for v in protocol.validated_by
     ]
-    payload['emergency_number'] = str(settings.EMERGENCY_NUMBER)
+    payload.update(emergency)          # emergency_number, emergency_contacts, country, country_resolved
     return payload
 
 
@@ -214,8 +220,9 @@ def protocol_detail(request, protocol_id: str):
     protocol = registry.get_publishable(protocol_id)
     if protocol is None:
         return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-    payload = _public_payload(protocol.localized(lang), protocol)
-    etag = _etag(protocol.id, protocol.version, lang)
+    emergency = get_emergency(resolve_country(request), lang)
+    payload = _public_payload(protocol.localized(lang), protocol, emergency)
+    etag = _etag(protocol.id, protocol.version, lang, emergency['country'], emergency['emergency_number'])
     return _cached(Response({'success': True, 'message': 'Protocole.', 'data': payload}), etag, request)
 
 
@@ -228,13 +235,17 @@ def meta(request):
     if lang is None:
         return Response(LANG_ERROR, status=status.HTTP_400_BAD_REQUEST)
     protocols = registry.publishable_protocols()
+    emergency = get_emergency(resolve_country(request), lang)
     data = {
-        'emergency_number': str(settings.EMERGENCY_NUMBER),
+        'emergency_number': emergency['emergency_number'],
         'languages': list(LANGS),
         'protocol_count': len(protocols),
         'lang': lang,
+        'emergency_contacts': emergency['emergency_contacts'],
+        'country': emergency['country'],
+        'country_resolved': emergency['country_resolved'],
     }
-    etag = _etag('meta', lang, settings.EMERGENCY_NUMBER,
+    etag = _etag('meta', lang, emergency['country'], emergency['emergency_number'],
                  *(f'{p.id}:{p.version}' for p in (protocols[k] for k in sorted(protocols))))
     return _cached(Response({'success': True, 'message': 'Méta.' if lang == 'fr' else 'Meta.', 'data': data}),
                    etag, request)
@@ -253,12 +264,16 @@ def classify(request):
     except ClassifierUnavailable as exc:
         logger.warning('firstaid classify indisponible : %s', exc)
         return _no_store(_error(*ERR_UNAVAILABLE, http=status.HTTP_503_SERVICE_UNAVAILABLE))
+    emergency = get_emergency(resolve_country(request), lang)
     data = {
         'lang': lang,
         'scenario': result.scenario,
         'confidence': result.confidence,
         'protocol': _summary(result.protocol, lang) if result.protocol is not None else None,
-        'emergency_number': str(settings.EMERGENCY_NUMBER),
+        'emergency_number': emergency['emergency_number'],
+        'emergency_contacts': emergency['emergency_contacts'],
+        'country': emergency['country'],
+        'country_resolved': emergency['country_resolved'],
     }
     return _no_store(Response({'success': True, 'data': data}))
 

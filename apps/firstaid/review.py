@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
-from django.conf import settings
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
@@ -35,6 +34,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from .emergency import DEFAULT_COUNTRY, get_emergency
 from .schema import LANGS, Protocol
 
 _DEJAVU = Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
@@ -154,7 +154,7 @@ def render_protocol_pdf(protocol: Protocol, lang: str, out_path: Path) -> Path:
             f'{v.name}, {v.qualification}, {v.organisation}, {v.date.isoformat()}' for v in protocol.validated_by)])
     else:
         head_rows.append([ui['validated_by'], ui['not_validated']])
-    head_rows.append([ui['emergency'], str(settings.EMERGENCY_NUMBER)])
+    head_rows.append([ui['emergency'], get_emergency(DEFAULT_COUNTRY, lang)['emergency_number']])   # dossier GN
     head_rows.append([ui['call_first'], ui['yes'] if view['call_emergency_first'] else ui['no']])
     table = Table([[P(k, st_small), P(v)] for k, v in head_rows], colWidths=[55 * mm, 115 * mm])
     table.setStyle(TableStyle([

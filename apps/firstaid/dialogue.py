@@ -29,7 +29,7 @@ from . import classify as _classify          # get_client résolu à l'appel : r
 from .classify import RAW_LOG_LIMIT, UNCLEAR, _strict_choice, trivial_answer
 from .lang import detect_lang
 from .loader import registry
-from .schema import FORBIDDEN_NUMBERS_RE, LANGS
+from .schema import LANGS, has_hardcoded_number
 
 logger = logging.getLogger('apps.firstaid.dialogue')
 
@@ -213,7 +213,7 @@ def validate_question(question: Any, lang: str) -> str:
         for part in w.replace('’', "'").split("'"):          # « n'appuyez » → appuyez
             if _strip_accents(part.lower()) in forbidden:
                 raise _Rejected(f'mot de consigne « {w} »')
-    if FORBIDDEN_NUMBERS_RE.search(q):
+    if has_hardcoded_number(q):
         raise _Rejected("numéro d'urgence")
     if _POSOLOGY_RE.search(q):
         raise _Rejected('posologie ou médicament')

@@ -53,8 +53,25 @@ ID_RE = re.compile(r'^[a-z][a-z0-9_]{2,63}$')
 PAGE_PLACEHOLDER_NUMBER = '{emergency_number}'   # seul moyen d'afficher le numéro
 
 # Numéros d'urgence courants : leur présence littérale dans un texte est une
-# erreur, le numéro vient toujours de settings.EMERGENCY_NUMBER.
+# erreur, le numéro vient toujours du référentiel par pays (emergency.py, défaut
+# settings.EMERGENCY_NUMBER) via le placeholder {emergency_number}.
 FORBIDDEN_NUMBERS_RE = re.compile(r'(?<!\d)(442|112|911|999|115|117|122)(?!\d)')
+
+# Numéros courts ou ambigus (18 = Protection civile GN, mais aussi « 18 ans » / « 18 months » ;
+# 907 / 939 / 991 = Éthiopie) : interdits seulement en tant que numéro ISOLÉ, c'est-à-dire
+# précédé d'un mot d'appel (« le 18 », « call 18 », « appelez 18 ») ou non suivi d'un mot
+# (« … composez 18. »). « 18 ans », « 18 months », « 18-second », « 18 % » restent autorisés.
+_CALL_WORDS = r'(?:le|au|call|calling|dial|ring|phone|appelez|appeler|appelle|appelé|composez|composer|' \
+              r'numéro|number|joignez|contactez|contact)'
+ISOLATED_NUMBERS_RE = re.compile(
+    r'(?i)(?:\b' + _CALL_WORDS + r'\s+(?<!\d)(?:18|907|939|991)(?!\d)'
+    r'|(?<!\d)(?:18|907|939|991)(?!\d)(?!\s*[^\W\d_]|-[^\W\d_]|\s*[%°]))'
+)
+
+
+def has_hardcoded_number(text: str) -> bool:
+    """Vrai si le texte contient un numéro d'urgence écrit en dur (listes ci-dessus)."""
+    return bool(FORBIDDEN_NUMBERS_RE.search(text) or ISOLATED_NUMBERS_RE.search(text))
 
 # Un seul type de cible par réponse du decision_tree
 ANSWER_TARGET_KEYS = ('next_question', 'action_block', 'switch_to')
@@ -434,8 +451,9 @@ class _Ctx:
             if question and not val.strip().endswith('?'):
                 self.err(raw, f"'{label}.{lang}' : une question fermée se termine par « ? »", lang)
                 ok = False
-            if FORBIDDEN_NUMBERS_RE.search(val.replace(PAGE_PLACEHOLDER_NUMBER, '')):
-                self.err(raw, f"'{label}.{lang}' : numéro d'urgence écrit en dur — utiliser settings.EMERGENCY_NUMBER", lang)
+            if has_hardcoded_number(val.replace(PAGE_PLACEHOLDER_NUMBER, '')):
+                self.err(raw, f"'{label}.{lang}' : numéro d'urgence écrit en dur — utiliser le placeholder "
+                              f"{PAGE_PLACEHOLDER_NUMBER} (référentiel par pays)", lang)
                 ok = False
             values[lang] = val
         if not ok:

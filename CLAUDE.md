@@ -382,7 +382,14 @@ IFRC 2020 FR pour la terminologie) et signé par un médecin avant publication.
       avec `source: fallback` ; tour ≥ 3 ou aucun protocole publiable → null sans appel ; rejets journalisés.
       intent : options FIXES construites par le serveur (answer:<clé>, red_flag:<i>, switch:<id> publiable, off_topic,
       unclear), analyse stricte, raccourci oui/non sans modèle, seuil FIRSTAID_CLASSIFY_MIN.
-- [x] `apps/firstaid/tests.py` → 92 tests (`manage.py test apps.firstaid`)
+- [x] `apps/firstaid/emergency.py` → référentiel des numéros d'urgence par pays (GN : 442 primary **conservé**,
+      non vérifié ; 18 / 117 / 115 officiels ; ET : 907 / 939 / 991 non vérifiés). `country` optionnel (query GET ou
+      champ JSON POST, ISO2, inconnu → GN avec `country_resolved: false`). `EMERGENCY_NUMBER` (env) remplace le primary
+      GN ; défaut du code 442. Libellés dans la langue demandée uniquement. Placeholder `{emergency_number}` résolu avec
+      le primary du pays. ETag de meta/ et protocols/:id/ incluent le pays. Décision ARPT / Protection civile à
+      prendre avant la production (DECISIONS.md 2026-11-29). schema.py : 18 / 907 / 939 / 991 interdits en dur
+      seulement comme numéro isolé (« 18 ans » autorisé).
+- [x] `apps/firstaid/tests.py` → 92 tests + `test_emergency.py` → 17 tests (`manage.py test apps.firstaid`)
 - [x] `apps/firstaid/review.py` + `management/commands/firstaid_review.py` → dossier de relecture PDF
       (`python manage.py firstaid_review --out <dossier> [--lang fr|en|both]`, un PDF par protocole et par langue)
 - [x] champ YAML optionnel `review_notes: [{fr, en}]` → points à trancher par le médecin, rendus en fin de PDF
@@ -403,9 +410,11 @@ IFRC 2020 FR pour la terminologie) et signé par un médecin avant publication.
 **Endpoints firstaid :**
 ```
 GET /api/v1/firstaid/protocols/?lang=fr|en        liste des protocoles publiables (id, title, description, version, updated_at, status, variants)
-GET /api/v1/firstaid/protocols/:id/?lang=fr|en    protocole complet dans une langue + emergency_number
-GET /api/v1/firstaid/meta/?lang=fr|en             emergency_number, languages, protocol_count
-POST /api/v1/firstaid/classify/  {text, lang?}     → {lang, scenario|null, confidence, protocol{id,title,description,version,status}|null, emergency_number}
+GET /api/v1/firstaid/protocols/:id/?lang=fr|en[&country=GN|ET]  protocole complet dans une langue + emergency_number,
+                                                   emergency_contacts[{number, kind, label, verified, source}], country, country_resolved
+GET /api/v1/firstaid/meta/?lang=fr|en[&country=]   emergency_number, emergency_contacts, country, country_resolved, languages, protocol_count
+POST /api/v1/firstaid/classify/  {text, lang?, country?} → {lang, scenario|null, confidence, protocol{id,title,description,version,status}|null,
+                                                   emergency_number, emergency_contacts, country, country_resolved}
 POST /api/v1/firstaid/answer/    {text, lang?, options{key: libellé}}  → {lang, answer: key|null, confidence}
 POST /api/v1/firstaid/clarify/   {text, lang?, turn 1..3}  → {lang, turn, question|null, source: model|fallback|null}
 POST /api/v1/firstaid/intent/    {text, lang?, protocol_id, phase: question|block, question_options{clé: libellé}|null}
@@ -523,7 +532,7 @@ celery -A config beat --loglevel=info
 | `SENTRY_DSN` | ⚠️ prod | Monitoring erreurs |
 | `DJANGO_SETTINGS_MODULE` | ✅ | `config.settings.staging` sur Railway (test) ; `config.settings.production` au lancement public |
 | `FIRSTAID_ALLOW_DRAFTS` | staging | `True` sur Railway (test) pour servir les protocoles brouillons ; ignorée en production |
-| `EMERGENCY_NUMBER` | optionnel | Numéro d'urgence affiché par firstaid (défaut 442) |
+| `EMERGENCY_NUMBER` | optionnel | Remplace le numéro principal GN du référentiel `apps/firstaid/emergency.py` (défaut 442, non vérifié ; décision ARPT / Protection civile avant production) |
 | `EMERGENCY_PLACES_CONTACT` | optionnel | Contact dans le User-Agent envoyé à Overpass (défaut admin@kendeya.com) |
 | `EMERGENCY_PLACES_TIMEOUT` | optionnel | Timeout par miroir Overpass en secondes (défaut 8) |
 | `EMERGENCY_PLACES_WARM_POINTS` | optionnel | Points préchauffés toutes les 4 h, `nom:lat:lon` séparés par des virgules (défaut : 8 villes de Guinée ; un point couvert par un import répond depuis la base sans Overpass) |
